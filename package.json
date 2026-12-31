@@ -40,7 +40,7 @@
     "@turf/buffer": "^7.4.0",
     "@turf/helpers": "^7.4.0",
     "@types/mapbox__polyline": "^1.0.5",
-    "axios": "^1.19.0",
+    "axios": "^1.23.0",
     "body-parser": "^2.3.0",
     "compression": "^1.8.1",
     "csv-parse": "^7.0.2",
