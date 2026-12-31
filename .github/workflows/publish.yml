@@ -1,0 +1,97 @@
+name: Publish image
+
+# Only pushes to master publish an image. The workflow file that runs is the
+# one on master, so a pull request cannot change what gets published or get
+# access to the packages:write token below.
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Queue publishes instead of cancelling them, so the master tag always ends
+# up pointing at the newest commit that was built.
+concurrency:
+  group: publish-master
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Typecheck and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run check-ts
+
+      - name: Test
+        run: npm test
+
+  publish:
+    name: Build and push to GHCR
+    needs: check
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Log in to GHCR
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GITHUB_TOKEN" |
+            docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      # Tags: master is what the production host follows, sha-<short> is the
+      # immutable tag to pin or roll back to. No SSH key and no production
+      # secret exists in this workflow, deployment is pull-based on the
+      # host, see hosts/fun-met-oracle2/gaslow in rpi-serina.
+      - name: Build and push the production image
+        run: |
+          docker buildx create --use --name gaslow-builder --driver docker-container
+          docker buildx build \
+            --platform linux/amd64 \
+            --push \
+            --provenance=false \
+            --cache-from type=gha,scope=gaslow \
+            --cache-to type=gha,mode=max,scope=gaslow \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --tag "ghcr.io/${GITHUB_REPOSITORY}:master" \
+            --tag "ghcr.io/${GITHUB_REPOSITORY}:sha-${GITHUB_SHA::7}" \
+            .
+
+      - name: Summarize the published image
+        run: |
+          {
+            echo "Published \`ghcr.io/${GITHUB_REPOSITORY}:master\`"
+            echo "Published \`ghcr.io/${GITHUB_REPOSITORY}:sha-${GITHUB_SHA::7}\`"
+            echo
+            echo "First publish only: set the package visibility to public"
+            echo "in the package settings, so the production host can pull"
+            echo "it anonymously without a token."
+          } >> "$GITHUB_STEP_SUMMARY"

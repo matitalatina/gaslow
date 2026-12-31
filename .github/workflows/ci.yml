@@ -1,0 +1,63 @@
+name: CI
+
+# Pull requests run with a read-only token and no secrets. A pull request
+# that changes this file can therefore only run code on an ephemeral
+# GitHub-hosted runner, it cannot publish an image or reach production.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Typecheck and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run check-ts
+
+      - name: Test
+        run: npm test
+
+  docker:
+    name: Docker build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Build only, never push. This catches a broken Dockerfile on the
+      # pull request instead of after the merge. The cache is read-only
+      # here so pull requests cannot poison the cache used by master.
+      - name: Build the production image
+        run: |
+          docker buildx create --use --name gaslow-builder --driver docker-container
+          docker buildx build \
+            --platform linux/amd64 \
+            --cache-from type=gha,scope=gaslow \
+            --provenance=false \
+            .
