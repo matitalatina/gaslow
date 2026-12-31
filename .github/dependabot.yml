@@ -1,0 +1,10 @@
+version: 2
+updates:
+  # Keep the pinned workflow actions current. npm dependencies are left
+  # to the existing manual update process.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
