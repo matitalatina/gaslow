@@ -1,7 +1,40 @@
 version: 2
 updates:
-  # Keep the pinned workflow actions current. npm dependencies are left
-  # to the existing manual update process.
+  # npm libraries, checked every Monday so all dependency review
+  # happens on one day. All minor and patch updates, production and
+  # development, arrive in a single grouped pull request. Major
+  # updates are left out entirely, they are done manually when
+  # wanted. Security updates are grouped separately and are not
+  # bound to the weekly schedule.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - version-update:semver-major
+    groups:
+      npm-minor-patch:
+        update-types:
+          - minor
+          - patch
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+
+  # Base image in the Dockerfile, same Monday review.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+
+  # Keep the pinned workflow actions current, same Monday review.
   - package-ecosystem: github-actions
     directory: /
     schedule:
